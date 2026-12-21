@@ -20,18 +20,54 @@ let storageError = "";
 let clearPath = "";
 class AuthError extends Error {}
 
+let cpampPluginEntry = null;
+// CPAMP Full Web refuses /v0/management/plugins/<id>/<custom route> through the
+// console bridge (only enabled/config/quota are allowed there). Plugin custom
+// routes are exposed at /v8/management/plugin-routes/<id>/... and need the
+// plugin runtime generation + artifact digest headers the host bridge sends.
+async function cpampPluginRouteHeaders() {
+  if (!cpampPluginEntry) {
+    cpampPluginEntry = {};
+    try {
+      const data = await api("/v8/management/plugins");
+      const list = Array.isArray(data?.plugins) ? data.plugins : [];
+      const entry = list.find((item) => item && item.id === "cpa-codex-candy-eval");
+      if (entry) {
+        if (entry.runtime_generation !== undefined && entry.runtime_generation !== null) cpampPluginEntry.generation = String(entry.runtime_generation);
+        if (entry.artifact_sha256) cpampPluginEntry.sha256 = String(entry.artifact_sha256);
+      }
+    } catch (_) {}
+  }
+  const headers = {};
+  if (cpampPluginEntry.generation) headers["X-CPA-Plugin-Generation"] = cpampPluginEntry.generation;
+  if (cpampPluginEntry.sha256) headers["X-CPA-Plugin-SHA256"] = cpampPluginEntry.sha256;
+  return headers;
+}
+
 async function api(path, { method = "GET", body, apiKey, signal } = {}) {
   const timeout = AbortSignal.timeout(30000);
-  const requestKey = apiKey ?? key;
+  // CPAMP Full Web: bridge through the console API and always authenticate with the
+  // console credential; the manager opens the CPA itself (model list included).
+  const bridge = path.startsWith("/") ? cpampApiBase() : "";
+  const requestKey = bridge ? key : apiKey ?? key;
   const init = { method, cache: "no-store", signal: signal ? AbortSignal.any([signal, timeout]) : timeout, headers: {} };
   if (requestKey !== null) init.headers.Authorization = "Bearer " + requestKey;
+  let url = path;
+  if (bridge) {
+    if (path.startsWith(BASE + "/")) {
+      Object.assign(init.headers, await cpampPluginRouteHeaders());
+      url = bridge + "/v8/management/plugin-routes/cpa-codex-candy-eval" + path.slice("/v0/management".length);
+    } else {
+      url = bridge + path;
+    }
+  }
   if (body !== undefined) {
     init.headers["Content-Type"] = "application/json";
     init.body = JSON.stringify(body);
   }
   let resp, text;
   try {
-    resp = await fetch(path, init);
+    resp = await fetch(url, init);
     text = await resp.text();
   } catch (err) {
     if (signal?.aborted) throw err;

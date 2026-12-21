@@ -31,6 +31,20 @@ function initialKey() {
   try { return sessionStorage.getItem(KEY_STORE) || ""; } catch (_) { return ""; }
 }
 
+// CPAMP Full Web: the console API is mounted at <control>/api/v2/cpamp and the
+// ingress refuses root /v0|/v8 management paths, so requests go through it.
+function cpampApiBase() {
+  const base = panelValue("cli-proxy-auth")?.state?.apiBase;
+  if (typeof base !== "string" || !base) return "";
+  try {
+    const url = new URL(base, location.origin);
+    if (url.origin !== location.origin || !/\/api\/v2\/cpamp\/?$/.test(url.pathname)) return "";
+    return url.href.replace(/\/+$/, "");
+  } catch (_) {
+    return "";
+  }
+}
+
 function followPanelTheme() {
   const root = document.documentElement;
   const ancestors = [];
