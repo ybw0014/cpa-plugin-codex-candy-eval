@@ -1,5 +1,6 @@
 "use strict";
-const BASE = "/v0/management/plugins/cpa-codex-candy-eval";
+const PLUGIN_ID = "cpa-codex-candy-eval";
+const BASE = `/v0/management/plugins/${PLUGIN_ID}`;
 const DEFAULT_MODEL = "gpt-6.3-astra";
 const DEFAULT_EFFORT = "low";
 const DEFAULT_EFFORTS = ["none", "low", "medium", "high", "xhigh", "max"];
@@ -31,7 +32,7 @@ async function cpampPluginRouteHeaders() {
     try {
       const data = await api("/v8/management/plugins");
       const list = Array.isArray(data?.plugins) ? data.plugins : [];
-      const entry = list.find((item) => item && item.id === "cpa-codex-candy-eval");
+      const entry = list.find((item) => item && item.id === PLUGIN_ID);
       if (entry) {
         if (entry.runtime_generation !== undefined && entry.runtime_generation !== null) cpampPluginEntry.generation = String(entry.runtime_generation);
         if (entry.artifact_sha256) cpampPluginEntry.sha256 = String(entry.artifact_sha256);
@@ -56,7 +57,7 @@ async function api(path, { method = "GET", body, apiKey, signal } = {}) {
   if (bridge) {
     if (path.startsWith(BASE + "/")) {
       Object.assign(init.headers, await cpampPluginRouteHeaders());
-      url = bridge + "/v8/management/plugin-routes/cpa-codex-candy-eval" + path.slice("/v0/management".length);
+      url = bridge + `/v8/management/plugin-routes/${PLUGIN_ID}` + path.slice("/v0/management".length);
     } else {
       url = bridge + path;
     }
